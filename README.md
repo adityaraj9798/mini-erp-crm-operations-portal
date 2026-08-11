@@ -1,23 +1,24 @@
 # Mini ERP + CRM Operations Portal
 
-A full-stack mini ERP and CRM portal for wholesale/distribution operations. The project demonstrates role-based access, customer management, inventory tracking, stock validation, and sales challan flows.
+A full-stack mini ERP and CRM portal designed for a wholesale/distribution business. The system demonstrates realistic operational workflows for sales, warehouse, and accounts teams with role-based access, order tracking, customer follow-up, and stock control.
 
 ## Stack
 
 - Backend: Node.js + TypeScript + Express
 - Frontend: React + TypeScript + Vite
-- Auth: JWT with role-based access
-- Data layer: in-memory demo store with optional PostgreSQL env support
+- Auth: JWT and role-based middleware
 - Validation: Zod
+- Data layer: in-memory demo store with optional PostgreSQL support
 
-## Features
+## Business Workflow Covered
 
-- Login for Admin, Sales, Warehouse, and Accounts roles
-- Customer CRM with add/edit/search and follow-up notes
-- Product and inventory tracking with stock movement logs
-- Sales challan creation with draft/confirmed flows
-- Auto validation to reject negative stock scenarios
-- Admin-style dashboard and responsive UI
+- Admin, Sales, Warehouse, and Accounts role login
+- Lead and customer management with GST, follow-up date, and notes
+- Product catalog, stock levels, and minimum alert thresholds
+- Inventory movement log for stock in/out adjustments
+- Sales challan creation with Draft and Confirmed status
+- Server-side stock validation before confirmation
+- Dashboard metrics for revenue, active customer count, follow-up reminders, and low-stock alerts
 
 ## Local Setup
 
@@ -53,7 +54,7 @@ JWT_SECRET=change_me_in_production
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mini_erp
 ```
 
-If `DATABASE_URL` is omitted, the server runs using an in-memory demo data store so the app remains easy to run locally.
+If `DATABASE_URL` is omitted, the backend falls back to the demo in-memory store so the app runs locally without any setup friction.
 
 ## Frontend Environment Variables
 
@@ -65,14 +66,7 @@ VITE_API_URL=http://localhost:4000/api
 
 ## Deployment Notes
 
-The application is designed for deployment on modern hosting providers such as Render, Railway, Vercel, or a single Linux EC2 instance.
-
-Recommended deployment pattern:
-
-- Frontend: Vercel or Netlify
-- Backend: Render or Railway
-- Database: Supabase / Neon / Render Postgres
-- Set `JWT_SECRET`, `PORT`, and `DATABASE_URL` in the hosting environment
+The application is intended for cloud deployment on services such as Vercel, Netlify, Render, or Railway, with Postgres-backed persistence for production use.
 
 ## Postman / API Collection
 
@@ -80,12 +74,14 @@ A sample Postman collection is included at `postman/mini-erp-crm.postman_collect
 
 ## Assumptions
 
-- This prototype uses in-memory records by default for a fast local demo.
-- Product stock reductions are enforced server-side when a challan is confirmed.
-- GST fields are optional and customer type is limited to the requested values.
+- This is a functional prototype using in-memory records by default.
+- Confirmed challans reduce stock server-side and log movement entries.
+- GST fields are optional and customer categories align with the business brief.
+- The project is intentionally focused on clarity and workflow fidelity rather than enterprise-scale complexity.
 
-## Known Limitations
+## Considerations for Future Upgrade
 
-- No real file upload flow for product images (bonus feature not implemented)
-- No PDF invoice export (bonus feature not implemented)
-- Database is demo-ready but simple rather than fully normalized for enterprise scale
+- Sales invoice generation and PDF export
+- Real database persistence with normalized schemas
+- File uploads for product catalog images
+- Advanced reporting and analytics dashboards

@@ -61,6 +61,9 @@ type DashboardSummary = {
   products: number;
   challans: number;
   stockAlerts: number;
+  totalRevenue: number;
+  activeCustomers: number;
+  followUpsDue: number;
 };
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
@@ -90,6 +93,7 @@ function App() {
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
   const [productMovements, setProductMovements] = useState<ProductMovement[]>([]);
   const [challanForm, setChallanForm] = useState({ customerId: '', status: 'Draft', items: [{ productId: '', quantity: 1 }] });
+  const [stockAdjustmentForm, setStockAdjustmentForm] = useState({ productId: '', quantity: 1, type: 'IN' as 'IN' | 'OUT', reason: 'Manual stock adjustment' });
 
   const canManage = useMemo(() => user && ['Admin', 'Sales'].includes(user.role), [user]);
   const canWarehouse = useMemo(() => user && ['Admin', 'Warehouse'].includes(user.role), [user]);
@@ -102,6 +106,22 @@ function App() {
   const selectedProduct = useMemo(
     () => products.find((product) => product.id === selectedProductId) ?? products[0] ?? null,
     [products, selectedProductId]
+  );
+
+  const lowStockProducts = useMemo(
+    () => products.filter((product) => product.currentStock <= product.minimumStockAlert).slice(0, 5),
+    [products]
+  );
+
+  const dueFollowUps = useMemo(
+    () => customers
+      .filter((customer) => customer.status !== 'Inactive' && customer.followUpDate)
+      .filter((customer) => {
+        const date = new Date(customer.followUpDate);
+        return !Number.isNaN(date.getTime()) && date <= new Date();
+      })
+      .slice(0, 5),
+    [customers]
   );
 
   const authHeaders = () => ({
@@ -269,6 +289,38 @@ function App() {
     }
   }
 
+  async function handleStockAdjustment(e: React.FormEvent) {
+    e.preventDefault();
+
+    const targetProductId = Number(stockAdjustmentForm.productId || selectedProductId);
+    if (!targetProductId) {
+      setMessage('Select a product before applying stock adjustment.');
+      return;
+    }
+
+    const response = await fetch(`${API_URL}/products/${targetProductId}/stock-adjustment`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        quantity: Number(stockAdjustmentForm.quantity),
+        type: stockAdjustmentForm.type,
+        reason: stockAdjustmentForm.reason || 'Manual stock adjustment'
+      })
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      setMessage(data.message || 'Stock adjustment failed');
+      return;
+    }
+
+    setStockAdjustmentForm({ productId: '', quantity: 1, type: 'IN', reason: 'Manual stock adjustment' });
+    await fetchProducts();
+    await fetchProductMovements(targetProductId);
+    await fetchSummary();
+    setMessage(`Stock ${data.movement.movementType} recorded for ${data.product.name}.`);
+  }
+
   async function handleChallanSubmit(e: React.FormEvent) {
     e.preventDefault();
     const cleanItems = challanForm.items
@@ -365,6 +417,25 @@ function App() {
         <div className="stat-card warning">
           <label>Low Stock Alerts</label>
           <strong>{summary?.stockAlerts ?? 0}</strong>
+        </div>
+        <div className="stat-card success">
+          <label>Revenue</label>
+          <strong>₹{(summary?.totalRevenue ?? challans.reduce((sum, challan) => sum + challan.totalAmount, 0)).toLocaleString('en-IN')}</strong>
+        </div>
+      </section>
+
+      <section className="summary-grid">
+        <div className="mini-panel">
+          <span>Active customers</span>
+          <strong>{summary?.activeCustomers ?? customers.filter((customer) => customer.status === 'Active').length}</strong>
+        </div>
+        <div className="mini-panel">
+          <span>Due follow-ups</span>
+          <strong>{summary?.followUpsDue ?? dueFollowUps.length}</strong>
+        </div>
+        <div className="mini-panel warning">
+          <span>Low stock items</span>
+          <strong>{lowStockProducts.length}</strong>
         </div>
       </section>
 
@@ -495,6 +566,26 @@ function App() {
               <input placeholder="Min alert qty" type="number" value={productForm.minimumStockAlert ?? 0} onChange={(e) => setProductForm({ ...productForm, minimumStockAlert: Number(e.target.value) })} />
             </div>
             <button type="submit" disabled={!canWarehouse}>Add Product</button>
+          </form>
+
+          <form onSubmit={handleStockAdjustment} className="stack-form compact">
+            <div className="field-row">
+              <select value={stockAdjustmentForm.productId || String(selectedProductId ?? '')} onChange={(e) => setStockAdjustmentForm({ ...stockAdjustmentForm, productId: e.target.value })}>
+                <option value="">Select product</option>
+                {products.map((product) => (
+                  <option key={product.id} value={product.id}>{product.name}</option>
+                ))}
+              </select>
+              <select value={stockAdjustmentForm.type} onChange={(e) => setStockAdjustmentForm({ ...stockAdjustmentForm, type: e.target.value as 'IN' | 'OUT' })}>
+                <option value="IN">Stock In</option>
+                <option value="OUT">Stock Out</option>
+              </select>
+            </div>
+            <div className="field-row">
+              <input type="number" min={1} value={stockAdjustmentForm.quantity} onChange={(e) => setStockAdjustmentForm({ ...stockAdjustmentForm, quantity: Number(e.target.value) })} />
+              <input placeholder="Reason" value={stockAdjustmentForm.reason} onChange={(e) => setStockAdjustmentForm({ ...stockAdjustmentForm, reason: e.target.value })} />
+            </div>
+            <button type="submit" className="secondary" disabled={!canWarehouse}>Apply Stock Adjustment</button>
           </form>
 
           <div className="list-box">

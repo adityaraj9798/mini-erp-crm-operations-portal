@@ -40,6 +40,12 @@ const productSchema = z.object({
   location: z.string().min(2)
 });
 
+const stockAdjustmentSchema = z.object({
+  quantity: z.number().int().positive(),
+  type: z.enum(['IN', 'OUT']),
+  reason: z.string().min(2).max(200).default('Manual stock adjustment')
+});
+
 const challanItemSchema = z.object({
   productId: z.number().int().positive(),
   quantity: z.number().int().positive()
@@ -206,6 +212,44 @@ app.get('/api/products/:id/movements', requireAuth, requireRole('Admin', 'Wareho
   return res.json(data);
 });
 
+app.post('/api/products/:id/stock-adjustment', requireAuth, requireRole('Admin', 'Warehouse'), (req: AuthRequest, res) => {
+  const productId = Number(req.params.id);
+  const product = products.find((entry) => entry.id === productId);
+
+  if (!product) {
+    return res.status(404).json({ message: 'Product not found.' });
+  }
+
+  const parsed = stockAdjustmentSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ message: 'Invalid stock adjustment payload.', errors: parsed.error.issues });
+  }
+
+  const nextStock = parsed.data.type === 'IN'
+    ? product.currentStock + parsed.data.quantity
+    : product.currentStock - parsed.data.quantity;
+
+  if (nextStock < 0) {
+    return res.status(400).json({ message: 'Stock adjustment would result in negative inventory.' });
+  }
+
+  product.currentStock = nextStock;
+
+  const movement = {
+    id: productMovements.length ? Math.max(...productMovements.map((entry) => entry.id)) + 1 : 1,
+    productId: product.id,
+    quantityChanged: parsed.data.quantity,
+    movementType: parsed.data.type,
+    reason: parsed.data.reason,
+    createdBy: req.user?.email ?? 'system',
+    createdAt: new Date().toISOString()
+  };
+
+  productMovements.push(movement);
+
+  return res.status(201).json({ product, movement });
+});
+
 app.post('/api/challans', requireAuth, requireRole('Admin', 'Sales'), (req: AuthRequest, res) => {
   const parsed = challanSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -303,11 +347,24 @@ app.get('/api/challans', requireAuth, requireRole('Admin', 'Sales', 'Accounts', 
 });
 
 app.get('/api/dashboard/summary', requireAuth, requireRole('Admin', 'Sales', 'Accounts', 'Warehouse'), (_req, res) => {
+  const totalRevenue = challans
+    .filter((challan) => challan.status === 'Confirmed')
+    .reduce((sum, challan) => sum + challan.totalAmount, 0);
+
+  const activeCustomers = customers.filter((customer) => customer.status === 'Active').length;
+  const followUpsDue = customers.filter((customer) => customer.status !== 'Inactive' && customer.followUpDate).filter((customer) => {
+    const date = new Date(customer.followUpDate);
+    return !Number.isNaN(date.getTime()) && date <= new Date();
+  }).length;
+
   return res.json({
     customers: customers.length,
     products: products.length,
     challans: challans.length,
-    stockAlerts: products.filter((product) => product.currentStock <= product.minimumStockAlert).length
+    stockAlerts: products.filter((product) => product.currentStock <= product.minimumStockAlert).length,
+    totalRevenue,
+    activeCustomers,
+    followUpsDue
   });
 });
 
